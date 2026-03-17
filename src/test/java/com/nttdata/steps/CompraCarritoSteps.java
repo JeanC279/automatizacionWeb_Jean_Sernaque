@@ -3,9 +3,7 @@ package com.nttdata.steps;
 import com.nttdata.core.DriverManager;
 import com.nttdata.page.CompraCarritoPage;
 import org.junit.Assert;
-import org.openqa.selenium.JavascriptExecutor;
-import org.openqa.selenium.WebDriver;
-import org.openqa.selenium.WebElement;
+import org.openqa.selenium.*;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
@@ -16,6 +14,11 @@ public class CompraCarritoSteps {
     private final WebDriver driver;
     private final WebDriverWait wait;
     private final CompraCarritoPage page;
+
+    private String nombreProductoSeleccionado;
+    private double precioUnitario;
+    private int cantidadSeleccionada;
+    private double totalEsperado;
 
     public CompraCarritoSteps() {
         this.driver = DriverManager.getDriver();
@@ -36,6 +39,8 @@ public class CompraCarritoSteps {
     }
 
     public void login(String usuario, String clave) {
+        clickIniciarSesion();
+
         WebElement correo = wait.until(
                 ExpectedConditions.visibilityOfElementLocated(page.txtCorreo)
         );
@@ -66,76 +71,103 @@ public class CompraCarritoSteps {
         Assert.assertTrue("No se validó la autenticación", cuentaVisible || logoutVisible);
     }
 
+    public void navegarCategoriaYSubcategoria(String categoria, String subcategoria) {
+        ingresarCategoria(categoria);
+        ingresarSubcategoria(subcategoria);
+    }
+
     public void ingresarCategoria(String categoria) {
-        if (!categoria.equalsIgnoreCase("Accesorios")) {
+        WebElement cat;
+
+        if (categoria.equalsIgnoreCase("Clothes")) {
+            cat = wait.until(ExpectedConditions.visibilityOfElementLocated(page.categoriaClothes));
+            scrollAlElemento(cat);
+            clickConJs(cat);
+            wait.until(ExpectedConditions.urlContains("3-clothes"));
+        } else if (categoria.equalsIgnoreCase("Accesorios")) {
+            cat = wait.until(ExpectedConditions.visibilityOfElementLocated(page.categoriaAccesorios));
+            scrollAlElemento(cat);
+            clickConJs(cat);
+            wait.until(ExpectedConditions.urlContains("6-accessories"));
+        } else {
             Assert.fail("Categoría no implementada: " + categoria);
+            return;
         }
 
-        WebElement cat = wait.until(
-                ExpectedConditions.visibilityOfElementLocated(page.categoriaAccesorios)
-        );
-
-        scrollAlElemento(cat);
-        clickConJs(cat);
-
-        wait.until(ExpectedConditions.urlContains("6-accessories"));
-
         String titulo = wait.until(
-                ExpectedConditions.visibilityOfElementLocated(page.tituloCategoria)
+                ExpectedConditions.visibilityOfElementLocated(page.tituloPagina)
         ).getText().trim();
 
-        Assert.assertTrue(
-                "No se abrió la categoría Accesorios",
-                titulo.equalsIgnoreCase("Accesorios")
+        Assert.assertEquals(
+                "No se abrió la categoría correcta",
+                categoria.toLowerCase(),
+                normalizarTexto(titulo).toLowerCase()
         );
     }
 
     public void ingresarSubcategoria(String subcategoria) {
-        if (!subcategoria.equalsIgnoreCase("Home Accessories")) {
+        WebElement subcat;
+
+        if (subcategoria.equalsIgnoreCase("Men")) {
+            subcat = wait.until(ExpectedConditions.visibilityOfElementLocated(page.subcategoriaMen));
+            scrollAlElemento(subcat);
+            clickConJs(subcat);
+            wait.until(ExpectedConditions.urlContains("4-men"));
+        } else if (subcategoria.equalsIgnoreCase("Home Accessories")) {
+            subcat = wait.until(ExpectedConditions.visibilityOfElementLocated(page.subcategoriaHomeAccessories));
+            scrollAlElemento(subcat);
+            clickConJs(subcat);
+            wait.until(ExpectedConditions.urlContains("8-home-accessories"));
+        } else {
             Assert.fail("Subcategoría no implementada: " + subcategoria);
+            return;
         }
 
-        WebElement subcat = wait.until(
-                ExpectedConditions.visibilityOfElementLocated(page.subcategoriaHomeAccessories)
-        );
-
-        scrollAlElemento(subcat);
-        clickConJs(subcat);
-
-        wait.until(ExpectedConditions.urlContains("8-home-accessories"));
-
         String titulo = wait.until(
-                ExpectedConditions.visibilityOfElementLocated(page.tituloCategoria)
+                ExpectedConditions.visibilityOfElementLocated(page.tituloPagina)
         ).getText().trim();
 
-        Assert.assertTrue(
-                "No se abrió la subcategoría Home Accessories",
-                titulo.equalsIgnoreCase("Home Accessories")
+        Assert.assertEquals(
+                "No se abrió la subcategoría correcta",
+                subcategoria.toLowerCase(),
+                normalizarTexto(titulo).toLowerCase()
         );
     }
 
-    public void agregarProductoAlCarrito(String producto) {
-        WebElement linkProducto = wait.until(
-                ExpectedConditions.visibilityOfElementLocated(page.productoMugBest)
+    public void agregarUnidadesDelPrimerProducto(int cantidad) {
+        cantidadSeleccionada = cantidad;
+
+        WebElement producto = wait.until(
+                ExpectedConditions.visibilityOfElementLocated(page.primerProductoListado)
         );
 
-        String nombreActual = normalizarTexto(linkProducto.getText()).toLowerCase();
-        String nombreEsperado = normalizarTexto(producto).toLowerCase();
-
-        Assert.assertEquals("No se encontró el producto esperado", nombreEsperado, nombreActual);
-
-        scrollAlElemento(linkProducto);
-        clickConJs(linkProducto);
+        nombreProductoSeleccionado = normalizarTexto(producto.getText());
+        scrollAlElemento(producto);
+        clickConJs(producto);
 
         String tituloDetalle = wait.until(
                 ExpectedConditions.visibilityOfElementLocated(page.tituloDetalleProducto)
-        ).getText();
+        ).getText().trim();
 
         Assert.assertEquals(
                 "No se abrió el detalle correcto del producto",
-                nombreEsperado,
+                nombreProductoSeleccionado.toLowerCase(),
                 normalizarTexto(tituloDetalle).toLowerCase()
         );
+
+        String precioTexto = wait.until(
+                ExpectedConditions.visibilityOfElementLocated(page.precioUnitarioDetalle)
+        ).getText().trim();
+
+        precioUnitario = convertirPrecioANumero(precioTexto);
+        totalEsperado = precioUnitario * cantidadSeleccionada;
+
+        WebElement inputCantidad = wait.until(
+                ExpectedConditions.visibilityOfElementLocated(page.inputCantidadDetalle)
+        );
+
+        inputCantidad.sendKeys(Keys.CONTROL + "a");
+        inputCantidad.sendKeys(String.valueOf(cantidadSeleccionada));
 
         WebElement btnAgregar = wait.until(
                 ExpectedConditions.elementToBeClickable(page.btnAgregarAlCarritoDetalle)
@@ -159,7 +191,44 @@ public class CompraCarritoSteps {
         );
     }
 
-    public void entrarAlCarrito() {
+    public void validarMontoTotalEnPopup() {
+        wait.until(ExpectedConditions.visibilityOfElementLocated(page.modalProductoAgregado));
+
+        String nombreModal = wait.until(
+                ExpectedConditions.visibilityOfElementLocated(page.lblNombreProductoModal)
+        ).getText().trim();
+
+        Assert.assertEquals(
+                "El nombre del producto en el popup no coincide",
+                nombreProductoSeleccionado.toLowerCase(),
+                normalizarTexto(nombreModal).toLowerCase()
+        );
+
+        String cantidadModal = wait.until(
+                ExpectedConditions.visibilityOfElementLocated(page.lblCantidadProductoModal)
+        ).getText().trim();
+
+        Assert.assertEquals(
+                "La cantidad en el popup no coincide",
+                String.valueOf(cantidadSeleccionada),
+                cantidadModal
+        );
+
+        String totalModalTexto = wait.until(
+                ExpectedConditions.visibilityOfElementLocated(page.lblTotalModal)
+        ).getText().trim();
+
+        double totalModal = convertirPrecioANumero(totalModalTexto);
+
+        Assert.assertEquals(
+                "El monto total del popup no fue calculado correctamente",
+                redondear(totalEsperado),
+                redondear(totalModal),
+                0.01
+        );
+    }
+
+    public void finalizarCompra() {
         WebElement btnCarrito = wait.until(
                 ExpectedConditions.visibilityOfElementLocated(page.btnIrAlCarritoDesdeModal)
         );
@@ -168,35 +237,49 @@ public class CompraCarritoSteps {
         clickConJs(btnCarrito);
     }
 
-    public void validarNombreProductoEnCarrito(String producto) {
-        String nombreActual = wait.until(
-                ExpectedConditions.visibilityOfElementLocated(page.lblProductoCarrito)
-        ).getText();
+    public void validarTituloPaginaCarrito() {
+        String titulo = wait.until(
+                ExpectedConditions.visibilityOfElementLocated(page.tituloCarrito)
+        ).getText().trim();
 
-        Assert.assertEquals(
-                "El nombre del producto no coincide en el carrito",
-                normalizarTexto(producto).toLowerCase(),
-                normalizarTexto(nombreActual).toLowerCase()
+        Assert.assertTrue(
+                "El título de la página del carrito no es correcto",
+                titulo.equalsIgnoreCase("Carrito") || titulo.equalsIgnoreCase("Shopping Cart")
         );
     }
 
-    public void validarCantidadProducto(String cantidad) {
-        String cantidadActual = wait.until(
+    public void validarCalculoPreciosEnCarrito() {
+        String nombreCarrito = wait.until(
+                ExpectedConditions.visibilityOfElementLocated(page.lblProductoCarrito)
+        ).getText().trim();
+
+        Assert.assertEquals(
+                "El producto del carrito no coincide",
+                nombreProductoSeleccionado.toLowerCase(),
+                normalizarTexto(nombreCarrito).toLowerCase()
+        );
+
+        String cantidadCarrito = wait.until(
                 ExpectedConditions.visibilityOfElementLocated(page.txtCantidadCarrito)
         ).getAttribute("value").trim();
 
-        Assert.assertEquals("La cantidad no coincide en el carrito", cantidad, cantidadActual);
-    }
+        Assert.assertEquals(
+                "La cantidad del carrito no coincide",
+                String.valueOf(cantidadSeleccionada),
+                cantidadCarrito
+        );
 
-    public void validarPrecioProducto(String precioEsperado) {
-        String precioActual = wait.until(
-                ExpectedConditions.visibilityOfElementLocated(page.lblPrecioCarrito)
-        ).getText();
+        String subtotalTexto = wait.until(
+                ExpectedConditions.visibilityOfElementLocated(page.lblSubtotalCarrito)
+        ).getText().trim();
+
+        double subtotalCarrito = convertirPrecioANumero(subtotalTexto);
 
         Assert.assertEquals(
-                "El precio no coincide en el carrito",
-                normalizarTexto(precioEsperado),
-                normalizarTexto(precioActual)
+                "El cálculo de precios en el carrito no es correcto",
+                redondear(totalEsperado),
+                redondear(subtotalCarrito),
+                0.01
         );
     }
 
@@ -216,5 +299,18 @@ public class CompraCarritoSteps {
                 .replace('\u00A0', ' ')
                 .replaceAll("\\s+", " ")
                 .trim();
+    }
+
+    private double convertirPrecioANumero(String textoPrecio) {
+        String limpio = normalizarTexto(textoPrecio)
+                .replace("S/", "")
+                .replace("$", "")
+                .replace(",", "")
+                .trim();
+        return Double.parseDouble(limpio);
+    }
+
+    private double redondear(double valor) {
+        return Math.round(valor * 100.0) / 100.0;
     }
 }
